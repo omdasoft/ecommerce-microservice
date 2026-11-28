@@ -42,6 +42,9 @@ const createPayment = async (req, res) => {
                 allow_redirects: 'never'
             },
             confirm: true,
+            metadata: {
+                orderId: orderId
+            }
         }, {
             idempotencyKey
         });

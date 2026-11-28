@@ -10,7 +10,11 @@ const paymentRoutes = require("./routes/payment");
 
 const port = process.env.PORT || 5005;
 
+const handleStripeWebhook = require('./controllers/stripeWebhookController');
+
 const app = express();
+
+app.post('/api/v1/payments/webhooks/stripe', express.raw({ type: 'application/json' }), handleStripeWebhook);
 
 app.use(express.json());
 
