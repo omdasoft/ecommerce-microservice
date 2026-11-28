@@ -28,6 +28,7 @@ services:
     environment:
       - PORT=5003
       - MONGO_URI=${MONGO_URI_ORDERS}
+      - PAYMENT_CONFIRMATION_TOKEN
     networks:
       - ecommerce-network
     depends_on:
@@ -50,6 +51,8 @@ services:
     environment:
       - PORT=5005
       - MONGO_URI=${MONGO_URI_PAYMENT}
+      - PAYMENT_CONFIRMATION_TOKEN
+      - ORDER_SERVICE_URL=http://order-service:5003
     networks:
       - ecommerce-network
     depends_on:

@@ -101,6 +101,28 @@ class OrderService {
         return this.orderModel.findById(orderId);
     }
 
+    async confirmPayment(orderId, { paymentIntentId, amountReceived, currency }) {
+        if (!/^[0-9a-f]{24}$/i.test(orderId) || typeof paymentIntentId !== 'string' ||
+            !/^pi_[a-zA-Z0-9_]+$/.test(paymentIntentId) || !Number.isSafeInteger(amountReceived) ||
+            amountReceived <= 0 || typeof currency !== 'string') {
+            throw new AppError('INVALID_CONFIRMATION', 'Invalid payment confirmation', 400);
+        }
+        const order = await this.findById(orderId);
+        if (!order) throw new AppError('ORDER_NOT_FOUND', 'The order was not found', 404);
+
+        if (currency === 'usd' && amountReceived === Math.round(order.totalAmount * 100)) {
+            const completed = await this.orderModel.updateOne(
+                { _id: orderId, totalAmount: order.totalAmount, status: 'awaiting_payment' },
+                { $set: { status: 'completed', stripePaymentIntentId: paymentIntentId } }
+            );
+            if (completed.modifiedCount || await this.orderModel.exists({
+                _id: orderId, status: 'completed', stripePaymentIntentId: paymentIntentId
+            })) return;
+        }
+        await this.orderModel.updateOne({ _id: orderId }, { $addToSet: { paymentConflicts: paymentIntentId } });
+        throw new AppError('PAYMENT_CONFIRMATION_CONFLICT', 'Payment requires reconciliation', 409);
+    }
+
     async findAll() {
         return this.orderModel.find();
     }

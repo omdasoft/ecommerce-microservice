@@ -12,6 +12,7 @@ const port = process.env.PORT || 5003;
 const app = express();
 
 app.use(express.json());
+app.post('/internal/orders/:orderId/payment-succeeded', require('./controllers/orderController').confirmPayment);
 
 app.use('/api/v1/orders', orderRoutes);
 app.use(errorHandler);

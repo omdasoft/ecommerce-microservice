@@ -10,9 +10,10 @@ class PaymentService {
             },
             body: JSON.stringify({
                 orderId: order._id,
-                amount: order.totalAmount * 100, // Convert to cents
+                amount: Math.round(order.totalAmount * 100),
                 paymentMethodId: 'pm_card_visa' // Assuming you have a payment method ID
-            })
+            }),
+            signal: AbortSignal.timeout(15000)
         });
 
         if (!paymentRespone.ok) {
@@ -25,8 +26,9 @@ class PaymentService {
 
         return await paymentRespone.json();
     } catch (error) {   
+      if (error instanceof AppError && [400, 402, 422].includes(error.statusCode)) throw error;
       console.error('Error creating payment:', error);
-      throw new AppError('PAYMENT_CREATION_FAILED', 'Failed to create payment', 500, { cause: error });
+      throw new AppError('PAYMENT_OUTCOME_UNKNOWN', 'Payment confirmation is pending', 503, { cause: error });
     }
   }
 }

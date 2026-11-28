@@ -139,6 +139,9 @@ class OrchestratorService {
             const payment = await this.paymentService.createPayment(order);
             return { statusCode: 201, body: { ...payment, orderId: order._id } };
         } catch (error) {
+            if (error.code === 'PAYMENT_OUTCOME_UNKNOWN') {
+                return { statusCode: 202, body: { orderId: order._id, status: 'awaiting_payment' } };
+            }
             if (attemptedProductIds.length === 0) {
                 throw error;
             }

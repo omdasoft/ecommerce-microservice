@@ -26,7 +26,29 @@ const createOrder = async (req, res, next) => {
     }
 };
 
+ const confirmPayment = async (req, res, next) => {
+    const token = process.env.PAYMENT_CONFIRMATION_TOKEN;
+    if (!token || req.get('authorization') !== `Bearer ${token}`) return res.sendStatus(401);
+    try {
+      await orderService.confirmPayment(req.params.orderId, req.body || {});
+      return res.sendStatus(200);
+    } catch (error) {
+      return next(error);
+    }
+  };
+
+  const getOrderById = async (req, res, next) => {
+    try {
+      const order = await orderService.findById(req.params.orderId);
+      res.json(order);
+    } catch (error) {
+      next(error);
+    }
+  };
+
 module.exports = {
   getOrders,
-  createOrder
+  createOrder,
+  confirmPayment,
+  getOrderById
 };

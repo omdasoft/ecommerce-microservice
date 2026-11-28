@@ -18,6 +18,8 @@ const orderSchema = new mongoose.Schema({
     },
     items: [orderItemsSchema],
     idempotencyKey: String,
+    stripePaymentIntentId: String,
+    paymentConflicts: { type: [String], default: undefined },
     totalAmount: {
         type: Number,
         required: true
