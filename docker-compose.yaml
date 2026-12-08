@@ -57,6 +57,14 @@ services:
       - ecommerce-network
     depends_on:
       - mongo
+  notification-service:
+    build: ./notification-service
+    ports:
+      - "5006:5006"
+    environment:
+      - PORT=5006
+    networks:
+      - ecommerce-network
   mongo:
     image: mongo
     ports:
