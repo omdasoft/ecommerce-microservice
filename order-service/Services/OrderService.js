@@ -1,9 +1,13 @@
 const AppError = require('../errors/AppError');
 const Order = require('../models/order');
+const OutboxEvent = require('../models/outboxEvent');
+const mongoose = require('mongoose');
 
 class OrderService {
-    constructor({ orderModel = Order } = {}) {
+    constructor({ orderModel = Order, outboxModel = OutboxEvent, mongo = mongoose } = {}) {
         this.orderModel = orderModel;
+        this.outboxModel = outboxModel;
+        this.mongo = mongo;
     }
 
     prepareOrder(orderDetails) {
@@ -107,18 +111,51 @@ class OrderService {
             amountReceived <= 0 || typeof currency !== 'string') {
             throw new AppError('INVALID_CONFIRMATION', 'Invalid payment confirmation', 400);
         }
-        const order = await this.findById(orderId);
-        if (!order) throw new AppError('ORDER_NOT_FOUND', 'The order was not found', 404);
+        const session = await this.mongo.startSession();
+        let confirmationAccepted = false;
+        try {
+            await session.withTransaction(async () => {
+                const order = await this.orderModel.findById(orderId).session(session);
+                if (!order) throw new AppError('ORDER_NOT_FOUND', 'The order was not found', 404);
 
-        if (currency === 'usd' && amountReceived === Math.round(order.totalAmount * 100)) {
-            const completed = await this.orderModel.updateOne(
-                { _id: orderId, totalAmount: order.totalAmount, status: 'awaiting_payment' },
-                { $set: { status: 'completed', stripePaymentIntentId: paymentIntentId } }
-            );
-            if (completed.modifiedCount || await this.orderModel.exists({
-                _id: orderId, status: 'completed', stripePaymentIntentId: paymentIntentId
-            })) return;
+                if (currency === 'usd' && amountReceived === Math.round(order.totalAmount * 100)) {
+                    const completed = await this.orderModel.updateOne(
+                        { _id: orderId, totalAmount: order.totalAmount, status: 'awaiting_payment' },
+                        { $set: { status: 'completed', stripePaymentIntentId: paymentIntentId } },
+                        { session }
+                    );
+                    if (completed.modifiedCount) {
+                        await this.outboxModel.create([{
+                            eventId: `${orderId}:OrderCompleted`,
+                            eventType: 'OrderCompleted',
+                            aggregateId: orderId,
+                            payload: {
+                                orderId,
+                                userId: order.userId,
+                                totalAmount: order.totalAmount,
+                                currency
+                            }
+                        }], { session });
+                        confirmationAccepted = true;
+                        return;
+                    }
+
+                    const alreadyCompleted = await this.orderModel.exists({
+                        _id: orderId,
+                        status: 'completed',
+                        stripePaymentIntentId: paymentIntentId
+                    }).session(session);
+                    if (alreadyCompleted) {
+                        confirmationAccepted = true;
+                        return;
+                    }
+                }
+            });
+        } finally {
+            await session.endSession();
         }
+
+        if (confirmationAccepted) return;
         await this.orderModel.updateOne({ _id: orderId }, { $addToSet: { paymentConflicts: paymentIntentId } });
         throw new AppError('PAYMENT_CONFIRMATION_CONFLICT', 'Payment requires reconciliation', 409);
     }

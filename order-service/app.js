@@ -2,6 +2,7 @@ const express = require('express');
 const dotenv = require("dotenv");
 const mongoose = require("mongoose");
 const Order = require('./models/order');
+const OutboxEvent = require('./models/outboxEvent');
 const orderRoutes = require('./routes/order');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -23,6 +24,7 @@ mongoose
 .connect(mongoURI)
 .then(async () => {
     await Order.init();
+    await OutboxEvent.init();
     console.log('Connected to MongoDB');
     app.listen(port, () => {
         console.log(`Order service running on port ${port}`);

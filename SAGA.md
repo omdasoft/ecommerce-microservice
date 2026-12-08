@@ -347,12 +347,11 @@ Examples:
 
 ## 12. Transactional Outbox
 
-When the order service changes local order state and needs to publish an event:
+The order service records `OrderCompleted` in the `outboxevents` collection in the same MongoDB transaction that marks the order completed. Each event has a stable `eventId` (`<orderId>:OrderCompleted`), an `eventType`, an `aggregateId`, a payload, and a `pending`/`published` status. This makes payment-confirmation retries safe and leaves the event available for a future RabbitMQ publisher.
 
-1. Save the order change and an outbox event in the same order database transaction.
-2. A background publisher sends the event.
-3. Mark the outbox event as published.
-4. Retry unpublished events.
+The local Compose MongoDB runs as a single-node replica set because MongoDB transactions require a replica set. The next step is a worker that reads pending outbox events, publishes them to RabbitMQ, then marks them published. It must publish before marking, so a crash can cause a duplicate; notification consumers should deduplicate by `eventId`.
+
+Useful events:
 
 Useful events:
 

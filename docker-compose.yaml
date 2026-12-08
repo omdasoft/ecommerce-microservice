@@ -27,12 +27,13 @@ services:
       - "5003:5003"
     environment:
       - PORT=5003
-      - MONGO_URI=${MONGO_URI_ORDERS}
+      - MONGO_URI=${MONGO_URI_ORDERS}?replicaSet=rs0
       - PAYMENT_CONFIRMATION_TOKEN
     networks:
       - ecommerce-network
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
   shopping-cart-service:
     build: ./shopping-cart-service
     ports:
@@ -67,12 +68,18 @@ services:
       - ecommerce-network
   mongo:
     image: mongo
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
       - "27017:27017"
     volumes:
       - mongo-data:/data/db
     networks:
       - ecommerce-network
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'try { rs.status().ok } catch (e) { rs.initiate({_id: \"rs0\", members: [{_id: 0, host: \"mongo:27017\"}] }).ok }' | grep -q 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 10
 volumes:
   mongo-data:
 networks:
