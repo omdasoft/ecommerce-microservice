@@ -1,4 +1,5 @@
 const { body, param, validationResult, matchedData } = require('express-validator');
+const AppError = require('../errors/AppError');
 
 module.exports = [
     param('orderId')
@@ -21,10 +22,7 @@ module.exports = [
         const errors = validationResult(req);
 
         if (!errors.isEmpty()) {
-            return res.status(422).json({
-                status: 'fail',
-                errors: errors.array(),
-            });
+            return next(new AppError('VALIDATION_ERROR', 'The payment request is invalid', 422));
         }
 
         req.validated = matchedData(req);

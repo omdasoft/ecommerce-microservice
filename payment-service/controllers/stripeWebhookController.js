@@ -1,6 +1,7 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+const AppError = require('../errors/AppError');
 
-async function handleStripeWebhook(req, res) {
+async function handleStripeWebhook(req, res, next) {
   let event;
 
   try {
@@ -10,8 +11,12 @@ async function handleStripeWebhook(req, res) {
       process.env.STRIPE_WEBHOOK_SECRET
     );
   } catch (error) {
-    console.error('Stripe webhook verification failed:', error.message);
-    return res.sendStatus(400);
+    return next(new AppError(
+      'INVALID_STRIPE_WEBHOOK',
+      'The Stripe webhook signature is invalid',
+      400,
+      { cause: error }
+    ));
   }
 
   if (event.type === 'payment_intent.succeeded') {
@@ -34,8 +39,12 @@ async function handleStripeWebhook(req, res) {
           throw new Error(`Order service returned ${result.status}`);
         }
       } catch (error) {
-        console.error('Order confirmation failed', event.id, error.message);
-        return res.sendStatus(503);
+        return next(new AppError(
+          'ORDER_CONFIRMATION_FAILED',
+          'The order service could not confirm the payment',
+          503,
+          { cause: error }
+        ));
       }
   }
 

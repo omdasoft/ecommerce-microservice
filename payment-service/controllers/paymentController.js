@@ -1,5 +1,6 @@
 
 const Payment = require('../models/payment');
+const AppError = require('../errors/AppError');
 
 const dotenv = require("dotenv");
 
@@ -7,15 +8,18 @@ dotenv.config();
 
 const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 
-const orderPayment = async (req, res) => {
+const orderPayment = async (req, res, next) => {
     const { orderId } = req.params;
 
-    const payments = await Payment.find({ orderId });
-
-    return res.json(payments);
+    try {
+        const payments = await Payment.find({ orderId });
+        return res.json(payments);
+    } catch (error) {
+        return next(error);
+    }
 }
 
-const createPayment = async (req, res) => {
+const createPayment = async (req, res, next) => {
     const { orderId } = req.params;
 
     const { amount, paymentMethodId } = req.body;
@@ -33,21 +37,34 @@ const createPayment = async (req, res) => {
         }
 
         //create a charge using stripe
-        const paymentIntent = await stripe.paymentIntents.create({
-            amount: amount,
-            currency: 'usd',
-            payment_method: paymentMethodId,
-            automatic_payment_methods: {
-                enabled: true,
-                allow_redirects: 'never'
-            },
-            confirm: true,
-            metadata: {
-                orderId: orderId
+        let paymentIntent;
+        try {
+            paymentIntent = await stripe.paymentIntents.create({
+                amount: amount,
+                currency: 'usd',
+                payment_method: paymentMethodId,
+                automatic_payment_methods: {
+                    enabled: true,
+                    allow_redirects: 'never'
+                },
+                confirm: true,
+                metadata: {
+                    orderId: orderId
+                }
+            }, {
+                idempotencyKey
+            });
+        } catch (error) {
+            if (error.type === 'StripeCardError') {
+                return next(new AppError('PAYMENT_DECLINED', error.message, 402, { cause: error }));
             }
-        }, {
-            idempotencyKey
-        });
+            return next(new AppError(
+                'PAYMENT_PROVIDER_ERROR',
+                'The payment provider could not process the request',
+                502,
+                { cause: error }
+            ));
+        }
 
 
         const needsClientAction = paymentIntent.status === 'requires_action';
@@ -72,27 +89,23 @@ const createPayment = async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Error creating payment:', error);
-        res.status(error.status || 500).json({ 
-            status: "fail",
-            error: error.message 
-        });
+        return next(error);
     }
 }
 
-const getPayment = async (req, res) => {
+const getPayment = async (req, res, next) => {
     const { id } = req.params;
 
     try {
         const payment = await Payment.findOne({ _id: id });
 
         if (!payment) {
-            res.status(404).json({error: "Payment not found"});
+            throw new AppError('PAYMENT_NOT_FOUND', 'The payment was not found', 404);
         }
 
-        res.json(payment);
+        return res.json(payment);
     } catch (error) {
-        res.status(500).json({error: "Get payment failed"});
+        return next(error);
     }
 }
 

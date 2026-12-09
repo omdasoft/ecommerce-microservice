@@ -7,6 +7,7 @@ dotenv.config();
 const mongoose = require("mongoose");
 
 const paymentRoutes = require("./routes/payment");
+const errorHandler = require('./middleware/errorHandler');
 
 const port = process.env.PORT || 5005;
 
@@ -19,6 +20,7 @@ app.post('/api/v1/payments/webhooks/stripe', express.raw({ type: 'application/js
 app.use(express.json());
 
 app.use('/api/v1/payments', paymentRoutes);
+app.use(errorHandler);
 
 mongoose
 .connect(process.env.MONGO_URI)
