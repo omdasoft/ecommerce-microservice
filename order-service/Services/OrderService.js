@@ -106,11 +106,7 @@ class OrderService {
     }
 
     async confirmPayment(orderId, { paymentIntentId, amountReceived, currency }) {
-        if (!/^[0-9a-f]{24}$/i.test(orderId) || typeof paymentIntentId !== 'string' ||
-            !/^pi_[a-zA-Z0-9_]+$/.test(paymentIntentId) || !Number.isSafeInteger(amountReceived) ||
-            amountReceived <= 0 || typeof currency !== 'string') {
-            throw new AppError('INVALID_CONFIRMATION', 'Invalid payment confirmation', 400);
-        }
+        this.paymentConfirmationValidation(orderId, paymentIntentId, amountReceived, currency);
         const session = await this.mongo.startSession();
         let confirmationAccepted = false;
         try {
@@ -158,6 +154,14 @@ class OrderService {
         if (confirmationAccepted) return;
         await this.orderModel.updateOne({ _id: orderId }, { $addToSet: { paymentConflicts: paymentIntentId } });
         throw new AppError('PAYMENT_CONFIRMATION_CONFLICT', 'Payment requires reconciliation', 409);
+    }
+
+    paymentConfirmationValidation(orderId, paymentIntentId, amountReceived, currency) {
+        if (!/^[0-9a-f]{24}$/i.test(orderId) || typeof paymentIntentId !== 'string' ||
+            !/^pi_[a-zA-Z0-9_]+$/.test(paymentIntentId) || !Number.isSafeInteger(amountReceived) ||
+            amountReceived <= 0 || typeof currency !== 'string') {
+            throw new AppError('INVALID_CONFIRMATION', 'Invalid payment confirmation', 400);
+        }
     }
 
     async findAll() {
