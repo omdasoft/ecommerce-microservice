@@ -29,10 +29,20 @@ services:
       - PORT=5003
       - MONGO_URI=${MONGO_URI_ORDERS}?replicaSet=rs0
       - PAYMENT_CONFIRMATION_TOKEN
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_DEFAULT_USER:-ecommerce}
+      - RABBITMQ_PASSWORD=${RABBITMQ_DEFAULT_PASS:-ecommerce-dev-password}
+      - OUTBOX_POLL_INTERVAL_MS=${OUTBOX_POLL_INTERVAL_MS:-1000}
+      - OUTBOX_LEASE_MS=${OUTBOX_LEASE_MS:-30000}
+      - OUTBOX_RETRY_BASE_MS=${OUTBOX_RETRY_BASE_MS:-1000}
+      - OUTBOX_RETRY_MAX_MS=${OUTBOX_RETRY_MAX_MS:-60000}
     networks:
       - ecommerce-network
     depends_on:
       mongo:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
   shopping-cart-service:
     build: ./shopping-cart-service
@@ -66,6 +76,23 @@ services:
       - PORT=5006
     networks:
       - ecommerce-network
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-ecommerce}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-ecommerce-dev-password}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - ecommerce-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
   mongo:
     image: mongo
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
@@ -82,6 +109,7 @@ services:
       retries: 10
 volumes:
   mongo-data:
+  rabbitmq-data:
 networks:
   ecommerce-network:
     driver: bridge

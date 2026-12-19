@@ -1,10 +1,8 @@
-FROM node:20-alpine
+FROM node:20-slim
 
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-
-RUN apk add --no-cache python3 make g++
 
 RUN npm install
 

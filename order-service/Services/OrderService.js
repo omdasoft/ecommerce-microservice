@@ -124,7 +124,9 @@ class OrderService {
                         await this.outboxModel.create([{
                             eventId: `${orderId}:OrderCompleted`,
                             eventType: 'OrderCompleted',
+                            schemaVersion: 1,
                             aggregateId: orderId,
+                            occurredAt: new Date(),
                             payload: {
                                 orderId,
                                 userId: order.userId,

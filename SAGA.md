@@ -347,11 +347,31 @@ Examples:
 
 ## 12. Transactional Outbox
 
-The order service records `OrderCompleted` in the `outboxevents` collection in the same MongoDB transaction that marks the order completed. Each event has a stable `eventId` (`<orderId>:OrderCompleted`), an `eventType`, an `aggregateId`, a payload, and a `pending`/`published` status. This makes payment-confirmation retries safe and leaves the event available for a future RabbitMQ publisher.
+The order service records `OrderCompleted` in the `outboxevents` collection in the same MongoDB transaction that marks the order completed. The event contract is:
 
-The local Compose MongoDB runs as a single-node replica set because MongoDB transactions require a replica set. The next step is a worker that reads pending outbox events, publishes them to RabbitMQ, then marks them published. It must publish before marking, so a crash can cause a duplicate; notification consumers should deduplicate by `eventId`.
+```json
+{
+  "eventId": "<orderId>:OrderCompleted",
+  "eventType": "OrderCompleted",
+  "schemaVersion": 1,
+  "aggregateId": "<orderId>",
+  "occurredAt": "<ISO-8601 timestamp>",
+  "payload": {
+    "orderId": "<orderId>",
+    "userId": "<userId>",
+    "totalAmount": 42.5,
+    "currency": "usd"
+  }
+}
+```
 
-Useful events:
+`eventId` is stable for this event and can be used for deduplication. The outbox adds `status` (`pending`/`published`) and timestamps used by the publisher. `schemaVersion` lets future consumers identify changes to the payload. The consumer can use `userId` to retrieve recipient details from user-service; avoid placing secrets or unnecessary personal data in the event.
+
+This makes payment-confirmation retries safe and leaves the event available for a future RabbitMQ publisher.
+
+The local Compose MongoDB runs as a single-node replica set because MongoDB transactions require a replica set. Compose starts RabbitMQ as shared infrastructure, with persistent storage and localhost-only management/AMQP ports. Each service will declare the topology it owns: order-service declares the exchange when publishing, and notification-service declares its queue and binding when consuming. Credentials can be set with `RABBITMQ_DEFAULT_USER` and `RABBITMQ_DEFAULT_PASS`.
+
+The order-service publisher declares the durable exchange, claims pending events with an expiring lease, publishes persistent messages with publisher confirms, and marks an event published only after confirmation and successful routing. Failed publishes remain pending and retry with capped exponential backoff. If the service crashes after RabbitMQ accepts the message but before MongoDB records `published`, the event can be sent again; notification consumers should deduplicate by `eventId`.
 
 Useful events:
 
