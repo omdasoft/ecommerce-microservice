@@ -6,6 +6,7 @@ services:
     environment:
       - PORT=5001
       - MONGO_URI=${MONGO_URI_USERS}
+      - INTERNAL_SERVICE_TOKEN
     networks:
       - ecommerce-network
     depends_on:
@@ -70,12 +71,32 @@ services:
       - mongo
   notification-service:
     build: ./notification-service
+    env_file:
+      - ./notification-service/.env
     ports:
       - "5006:5006"
     environment:
       - PORT=5006
+      - MONGO_URI=${MONGO_URI_NOTIFICATION}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_DEFAULT_USER:-ecommerce}
+      - RABBITMQ_PASSWORD=${RABBITMQ_DEFAULT_PASS:-ecommerce-dev-password}
+      - RABBITMQ_PREFETCH=${RABBITMQ_PREFETCH:-10}
+      - NOTIFICATION_MAX_RETRIES=${NOTIFICATION_MAX_RETRIES:-5}
+      - NOTIFICATION_RETRY_BASE_MS=${NOTIFICATION_RETRY_BASE_MS:-1000}
+      - NOTIFICATION_RETRY_MAX_MS=${NOTIFICATION_RETRY_MAX_MS:-30000}
+      - USER_SERVICE_URL=http://user-service:5001
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
     networks:
       - ecommerce-network
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      user-service:
+        condition: service_started
   rabbitmq:
     image: rabbitmq:4-management
     environment:
