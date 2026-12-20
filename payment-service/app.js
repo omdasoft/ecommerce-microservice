@@ -32,5 +32,5 @@ mongoose
 
 
 app.listen(port, () => {
-  console.log(`Shopping cart Service listening on port ${port}`);
+  console.log(`Payment Service listening on port ${port}`);
 });

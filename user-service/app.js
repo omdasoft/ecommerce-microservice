@@ -7,6 +7,7 @@ const mongoose = require("mongoose");
 dotenv.config();
 
 const authRoutes = require('./routes/auth');
+const authController = require('./controllers/authController');
 
 const app = express();
 
@@ -17,6 +18,7 @@ const mongoURI = process.env.MONGO_URI;
 // Middleware to parse JSON requests
 app.use(express.json());
 
+app.get('/internal/users/:userId', authController.getUserByIdInternal);
 app.use('/api/v1/auth', authRoutes);
 
 mongoose
