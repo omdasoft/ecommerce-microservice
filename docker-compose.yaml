@@ -6,7 +6,8 @@ services:
     environment:
       - PORT=5001
       - MONGO_URI=${MONGO_URI_USERS}
-      - INTERNAL_SERVICE_TOKEN
+    env_file:
+      - ./user-service/.env
     networks:
       - ecommerce-network
     depends_on:
@@ -24,20 +25,10 @@ services:
       - mongo
   order-service:
     build: ./order-service
+    env_file:
+      - ./order-service/.env
     ports:
       - "5003:5003"
-    environment:
-      - PORT=5003
-      - MONGO_URI=${MONGO_URI_ORDERS}?replicaSet=rs0
-      - PAYMENT_CONFIRMATION_TOKEN
-      - RABBITMQ_HOST=rabbitmq
-      - RABBITMQ_PORT=5672
-      - RABBITMQ_USER=${RABBITMQ_DEFAULT_USER:-ecommerce}
-      - RABBITMQ_PASSWORD=${RABBITMQ_DEFAULT_PASS:-ecommerce-dev-password}
-      - OUTBOX_POLL_INTERVAL_MS=${OUTBOX_POLL_INTERVAL_MS:-1000}
-      - OUTBOX_LEASE_MS=${OUTBOX_LEASE_MS:-30000}
-      - OUTBOX_RETRY_BASE_MS=${OUTBOX_RETRY_BASE_MS:-1000}
-      - OUTBOX_RETRY_MAX_MS=${OUTBOX_RETRY_MAX_MS:-60000}
     networks:
       - ecommerce-network
     depends_on:
@@ -58,12 +49,13 @@ services:
       - mongo
   payment-service:
     build: ./payment-service
+    env_file:
+      - ./payment-service/.env
     ports:
       - "5005:5005"
     environment:
       - PORT=5005
       - MONGO_URI=${MONGO_URI_PAYMENT}
-      - PAYMENT_CONFIRMATION_TOKEN
       - ORDER_SERVICE_URL=http://order-service:5003
     networks:
       - ecommerce-network
@@ -75,19 +67,6 @@ services:
       - ./notification-service/.env
     ports:
       - "5006:5006"
-    environment:
-      - PORT=5006
-      - MONGO_URI=${MONGO_URI_NOTIFICATION}
-      - RABBITMQ_HOST=rabbitmq
-      - RABBITMQ_PORT=5672
-      - RABBITMQ_USER=${RABBITMQ_DEFAULT_USER:-ecommerce}
-      - RABBITMQ_PASSWORD=${RABBITMQ_DEFAULT_PASS:-ecommerce-dev-password}
-      - RABBITMQ_PREFETCH=${RABBITMQ_PREFETCH:-10}
-      - NOTIFICATION_MAX_RETRIES=${NOTIFICATION_MAX_RETRIES:-5}
-      - NOTIFICATION_RETRY_BASE_MS=${NOTIFICATION_RETRY_BASE_MS:-1000}
-      - NOTIFICATION_RETRY_MAX_MS=${NOTIFICATION_RETRY_MAX_MS:-30000}
-      - USER_SERVICE_URL=http://user-service:5001
-      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
     networks:
       - ecommerce-network
     depends_on:
@@ -100,8 +79,8 @@ services:
   rabbitmq:
     image: rabbitmq:4-management
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-ecommerce}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-ecommerce-dev-password}
+      RABBITMQ_DEFAULT_USER: ecommerce
+      RABBITMQ_DEFAULT_PASS: ecommerce-dev-password
     ports:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
