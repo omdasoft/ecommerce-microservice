@@ -182,6 +182,44 @@ const releaseStock = async (req, res) => {
   }
 }
 
+const commitStock = async (req, res) => {
+  const { id: productId, reservationId } = req.params;
+
+  try {
+    const product = await Product.findOneAndUpdate(
+      {
+        _id: productId,
+        reservations: { $elemMatch: { reservationId, status: 'active' } }
+      },
+      { $set: { 'reservations.$.status': 'committed' } },
+      { new: true }
+    ).select('_id name price stock isAvailable reservations');
+
+    if (product) {
+      return res.json({ product, reservationId, status: 'committed' });
+    }
+
+    const existingProduct = await Product.findOne({
+      _id: productId,
+      'reservations.reservationId': reservationId
+    }).select('_id reservations');
+    const reservation = existingProduct?.reservations.find(
+      (entry) => entry.reservationId === reservationId
+    );
+
+    if (reservation?.status === 'committed') {
+      return res.json({ product: existingProduct, reservationId, status: 'committed' });
+    }
+    if (reservation?.status === 'released') {
+      return res.status(409).json({ error: 'Reservation has already been released' });
+    }
+    return res.status(404).json({ error: 'Reservation not found' });
+  } catch (error) {
+    console.error('Error committing stock reservation:', error);
+    return res.status(error.statusCode || 500).json({ error: error.message });
+  }
+}
+
 module.exports = {
   createProduct,
   getProducts,
@@ -189,5 +227,6 @@ module.exports = {
   updateProduct,
   deleteProduct,
   reserveStock,
-  releaseStock
+  releaseStock,
+  commitStock
 };

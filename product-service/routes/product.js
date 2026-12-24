@@ -16,5 +16,6 @@ router.delete('/:id', productController.deleteProduct);
 
 router.put('/:id/reserve', productController.reserveStock);
 router.put('/:id/reserve/:reservationId/release', productController.releaseStock);
+router.put('/:id/reserve/:reservationId/commit', productController.commitStock);
 
 module.exports = router;

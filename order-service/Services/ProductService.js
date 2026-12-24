@@ -139,6 +139,32 @@ class ProductService {
             );
         }
     }
+
+    async commitStock(productId, reservationId) {
+        let response;
+        try {
+            const productServiceUrl = this.getProductServiceUrl();
+            response = await this.fetch(
+                `${productServiceUrl}/api/v1/products/${encodeURIComponent(productId)}/reserve/${encodeURIComponent(reservationId)}/commit`,
+                { method: 'PUT' }
+            );
+        } catch (error) {
+            throw new AppError(
+                'PRODUCT_SERVICE_UNAVAILABLE',
+                'The product service is temporarily unavailable',
+                503,
+                { cause: error }
+            );
+        }
+
+        if (!response.ok) {
+            throw new AppError(
+                'PRODUCT_RESERVATION_COMMIT_FAILED',
+                'The product service could not commit the stock reservation',
+                response.status >= 500 ? 503 : 409
+            );
+        }
+    }
 }
 
 module.exports = ProductService;

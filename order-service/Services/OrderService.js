@@ -1,12 +1,14 @@
 const AppError = require('../errors/AppError');
 const Order = require('../models/order');
 const OutboxEvent = require('../models/outboxEvent');
+const ProductService = require('./ProductService');
 const mongoose = require('mongoose');
 
 class OrderService {
-    constructor({ orderModel = Order, outboxModel = OutboxEvent, mongo = mongoose } = {}) {
+    constructor({ orderModel = Order, outboxModel = OutboxEvent, productService = new ProductService(), mongo = mongoose } = {}) {
         this.orderModel = orderModel;
         this.outboxModel = outboxModel;
+        this.productService = productService;
         this.mongo = mongo;
     }
 
@@ -109,12 +111,17 @@ class OrderService {
         this.paymentConfirmationValidation(orderId, paymentIntentId, amountReceived, currency);
         const session = await this.mongo.startSession();
         let confirmationAccepted = false;
+        let confirmedItems = [];
         try {
             await session.withTransaction(async () => {
                 const order = await this.orderModel.findById(orderId).session(session);
                 if (!order) throw new AppError('ORDER_NOT_FOUND', 'The order was not found', 404);
 
                 if (currency === 'usd' && amountReceived === Math.round(order.totalAmount * 100)) {
+                    confirmedItems = order.items.map((item) => ({
+                        productId: item.productId,
+                        quantity: item.quantity
+                    }));
                     const completed = await this.orderModel.updateOne(
                         { _id: orderId, totalAmount: order.totalAmount, status: 'awaiting_payment' },
                         { $set: { status: 'completed', stripePaymentIntentId: paymentIntentId } },
@@ -153,7 +160,25 @@ class OrderService {
             await session.endSession();
         }
 
-        if (confirmationAccepted) return;
+        if (confirmationAccepted) {
+            const results = await Promise.allSettled(
+                confirmedItems.map((item) =>
+                    this.productService.commitStock(item.productId, orderId)
+                )
+            );
+            const failures = results
+                .filter((result) => result.status === 'rejected')
+                .map((result) => result.reason);
+            if (failures.length > 0) {
+                throw new AppError(
+                    'STOCK_RESERVATION_COMMIT_FAILED',
+                    'Payment was accepted, but stock reservation completion needs retry',
+                    503,
+                    { cause: new AggregateError(failures, 'Stock reservation commit failed') }
+                );
+            }
+            return;
+        }
         await this.orderModel.updateOne({ _id: orderId }, { $addToSet: { paymentConflicts: paymentIntentId } });
         throw new AppError('PAYMENT_CONFIRMATION_CONFLICT', 'Payment requires reconciliation', 409);
     }
